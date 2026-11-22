@@ -97,11 +97,14 @@ export default function AccountPortal() {
   const [tutorDraft, setTutorDraft] = useState(blankTutor);
   const [tutors, setTutors] = useState<TutorCard[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversationSearch, setConversationSearch] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeConversation, setActiveConversation] = useState<string | null>(null);
   const [messageDraft, setMessageDraft] = useState("");
   const [newTutor, setNewTutor] = useState<TutorCard | null>(null);
   const [firstMessage, setFirstMessage] = useState("");
+  const [conversationArea, setConversationArea] = useState("");
+  const [modalError, setModalError] = useState("");
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [signupRole, setSignupRole] = useState<AccountRole>("student");
   const [guardianAttested, setGuardianAttested] = useState(false);
@@ -380,21 +383,51 @@ export default function AccountPortal() {
   }
 
   async function startConversation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!client || !newTutor || !student.support_area) return;
-    setBusy(true); setError("");
+    event.preventDefault();
+    if (!client || !newTutor) return;
+    if (!conversationArea) {
+      setModalError("Choose a subject.");
+      return;
+    }
+    if (!firstMessage.trim()) {
+      setModalError("Write a short first message to open the conversation with this tutor.");
+      return;
+    }
+    setBusy(true); setModalError(""); setError("");
     try {
       const { data, error: startError } = await client.rpc("xaritoo_start_conversation", {
         p_tutor_profile_id: newTutor.tutor_profile_id,
-        p_support_area: directoryArea || student.support_area,
-        p_first_message: firstMessage,
+        p_support_area: conversationArea,
+        p_first_message: firstMessage.trim(),
       });
       if (startError) throw startError;
-      setActiveConversation(data as string);
-      setNewTutor(null); setFirstMessage("");
-      await refreshMessages(data as string);
-      await loadConversations();
-    } catch (startError) { setError(startError instanceof Error ? startError.message : "Could not start conversation."); }
+      if (typeof data !== "string" || !data) {
+        throw new Error("Supabase returned no conversation ID. Check that xaritoo_start_conversation is deployed in this project.");
+      }
+      const conversationId = data;
+      await refreshMessages(conversationId);
+      setActiveConversation(conversationId);
+      setDashboardSection("conversations");
+      setNewTutor(null); setFirstMessage(""); setConversationArea("");
+      setNotice(`Your conversation with ${newTutor.display_name} is ready.`);
+      void loadConversations().catch((loadError) => {
+        setError(`Message sent and conversation opened, but the conversation list could not refresh: ${loadError instanceof Error ? loadError.message : "unknown error"}`);
+      });
+    } catch (startError) {
+      const detail = (startError as { message?: string })?.message || "Could not start conversation. Check your connection and Supabase configuration.";
+      console.error("[Xaritoo] Could not start tutor conversation", startError);
+      setModalError(detail);
+    }
     finally { setBusy(false); }
+  }
+
+  function openNewConversation(item: TutorCard) {
+    const preferred = [directoryArea, student.support_area].find((area) => area && item.support_areas.includes(area));
+    setConversationArea(preferred || item.support_areas[0] || "");
+    setFirstMessage("");
+    setModalError("");
+    setError("");
+    setNewTutor(item);
   }
 
   async function refreshMessages(conversationId: string) {
@@ -612,7 +645,7 @@ export default function AccountPortal() {
                 <div style={{ display: "grid", gap: 12, marginTop: 16 }}>
                   {tutors.length === 0 && <p style={mutedText}>No approved tutors are listed for this area yet. Check back soon or contact Xaritoo.</p>}
                   {tutors.map((item) => (
-                    <article key={item.tutor_profile_id} style={{ border: "1px solid rgba(91,44,131,.13)", padding: 16, borderRadius: 14 }}>
+                    <article className="tutor-card" key={item.tutor_profile_id} style={{ border: "1px solid rgba(91,44,131,.13)", padding: 16, borderRadius: 14 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
                         {item.photo_url && <img src={item.photo_url} alt={`${item.display_name} profile`} loading="lazy" referrerPolicy="no-referrer" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: "50%" }} />}
                         <h3 style={{ margin: 0, color: "#32194D" }}>{item.display_name}</h3>
@@ -626,7 +659,7 @@ export default function AccountPortal() {
                       {item.availability && <p style={mutedText}><strong>Availability:</strong> {item.availability}</p>}
                       {item.weekly_commitment && <p style={mutedText}><strong>Commitment:</strong> {item.weekly_commitment}</p>}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                        <button type="button" onClick={() => { setNewTutor(item); setFirstMessage(""); }} style={primaryButton}>Message tutor</button>
+                        <button type="button" disabled={busy} onClick={() => openNewConversation(item)} style={primaryButton}>Message tutor</button>
                         {item.whatsapp_number && <a href={`https://wa.me/${item.whatsapp_number.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" style={{ ...secondaryButton, textDecoration: "none" }}>Contact on WhatsApp</a>}
                       </div>
                     </article>
@@ -665,28 +698,35 @@ export default function AccountPortal() {
           )}
 
           {dashboardSection === "conversations" && <section className="account-panel account-conversations" style={{ ...panelStyle, marginTop: 20 }}>
-            <h2 style={sectionHeading}>Private conversations</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,300px),1fr))", gap: 18 }}>
-              <div style={{ display: "grid", alignContent: "start", gap: 8 }}>
-                {conversations.length === 0 && <p style={mutedText}>Your tutor conversations will appear here.</p>}
-                {conversations.map((conversation) => (
-                  <button key={conversation.conversation_id} type="button" onClick={() => openConversation(conversation.conversation_id)} style={{ ...tabStyle(activeConversation === conversation.conversation_id), textAlign: "left", padding: 14 }}>
-                    <strong style={{ display: "block" }}>{conversation.other_name || "Xaritoo member"} · {conversation.support_area}</strong>
-                    <span style={{ display: "block", marginTop: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, fontWeight: 400 }}>{conversation.last_message}</span>
-                  </button>
-                ))}
-              </div>
-              <div style={{ minHeight: 200, border: "1px solid rgba(91,44,131,.12)", borderRadius: 12, padding: 14 }}>
-                {!activeConversation ? <p style={mutedText}>Choose a conversation to read and reply.</p> : <>
-                  <div style={{ display: "grid", gap: 8, maxHeight: 360, overflowY: "auto", marginBottom: 14 }}>
-                    {messages.map((message) => <p key={message.id} style={{ justifySelf: message.sender_user_id === session.user.id ? "end" : "start", maxWidth: "85%", margin: 0, padding: "9px 12px", borderRadius: 12, background: message.sender_user_id === session.user.id ? "#5B2C83" : "#F2ECF7", color: message.sender_user_id === session.user.id ? "#fff" : "#251C2D", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message.body}</p>)}
+            <div className="conversation-heading"><div><span>PRIVATE MESSAGING</span><h2>Conversations</h2><p>Choose a tutor or student to continue your conversation.</p></div><span className="conversation-total">{conversations.length} {conversations.length === 1 ? "conversation" : "conversations"}</span></div>
+            <div className="conversation-workspace">
+              <aside className={`conversation-sidebar${activeConversation ? " conversation-sidebar--mobile-hidden" : ""}`} aria-label="Conversation list">
+                <div className="conversation-sidebar__heading"><h3>Messages</h3><span>{conversations.length}</span></div>
+                <label className="conversation-search"><span aria-hidden="true">⌕</span><input type="search" value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" /></label>
+                <div className="conversation-list">
+                  {conversations.length === 0 ? <p className="conversation-list__empty">No conversations yet. Browse tutors to start one.</p> : conversations.filter((conversation) => `${conversation.other_name} ${conversation.support_area} ${conversation.last_message}`.toLowerCase().includes(conversationSearch.trim().toLowerCase())).map((conversation) => (
+                    <button className={`conversation-list-item${activeConversation === conversation.conversation_id ? " conversation-list-item--active" : ""}`} key={conversation.conversation_id} type="button" onClick={() => void openConversation(conversation.conversation_id)}>
+                      <span className="conversation-list-item__avatar">{(conversation.other_name || "X").trim().slice(0, 1).toUpperCase()}</span>
+                      <span className="conversation-list-item__copy"><strong>{conversation.other_name || "Xaritoo member"}</strong><small>{conversation.support_area}</small><span>{conversation.last_message || "No messages yet"}</span></span>
+                      <time>{new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(conversation.updated_at))}</time>
+                    </button>
+                  ))}
+                  {conversations.length > 0 && conversations.filter((conversation) => `${conversation.other_name} ${conversation.support_area} ${conversation.last_message}`.toLowerCase().includes(conversationSearch.trim().toLowerCase())).length === 0 && <p className="conversation-list__empty">No conversations match “{conversationSearch}”.</p>}
+                </div>
+              </aside>
+              <section className={`conversation-thread${activeConversation ? " conversation-thread--mobile-active" : ""}`} aria-label="Selected conversation">
+                {!activeConversation ? <div className="conversation-thread__empty"><span aria-hidden="true">✉</span><h3>Your messages</h3><p>Select a conversation from the list to read and reply.</p></div> : <>
+                  <header className="conversation-thread__header"><button type="button" className="conversation-back" onClick={() => { setActiveConversation(null); setMessages([]); }} aria-label="Back to conversations">←</button><span className="conversation-list-item__avatar">{(conversations.find((conversation) => conversation.conversation_id === activeConversation)?.other_name || "X").trim().slice(0, 1).toUpperCase()}</span><div><strong>{conversations.find((conversation) => conversation.conversation_id === activeConversation)?.other_name || "Xaritoo member"}</strong><small>{conversations.find((conversation) => conversation.conversation_id === activeConversation)?.support_area || "Private conversation"}</small></div><span className="conversation-thread__status">Private</span></header>
+                  <div className="conversation-thread__messages">
+                    {messages.length === 0 && <p className="conversation-thread__empty-copy">This conversation is ready. Send a message to continue.</p>}
+                    {messages.map((message) => <div className={`conversation-message${message.sender_user_id === session.user.id ? " conversation-message--mine" : ""}`} key={message.id}><p>{message.body}</p><time>{new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(message.created_at))}</time></div>)}
                   </div>
-                  <form className="account-chat-composer" onSubmit={sendMessage} style={{ display: "flex", gap: 8 }}>
-                    <input maxLength={4000} value={messageDraft} onChange={(e) => setMessageDraft(e.target.value)} style={fieldStyle} placeholder="Write a private message…" />
-                    <button disabled={busy || !messageDraft.trim()} style={primaryButton}>Send</button>
+                  <form className="account-chat-composer conversation-thread__composer" onSubmit={sendMessage}>
+                    <input maxLength={4000} value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Write a private message…" aria-label="Write a private message" />
+                    <button type="submit" disabled={busy || !messageDraft.trim()} style={primaryButton}>{busy ? "Sending…" : "Send"}</button>
                   </form>
                 </>}
-              </div>
+              </section>
             </div>
           </section>}
           </>}
@@ -696,12 +736,19 @@ export default function AccountPortal() {
       {newTutor && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setNewTutor(null); }} style={{ position: "fixed", inset: 0, zIndex: 1500, background: "rgba(25,13,36,.65)", display: "grid", placeItems: "center", padding: 16 }}>
         <section className="account-panel" role="dialog" aria-modal="true" aria-labelledby="new-conversation-title" style={{ ...panelStyle, width: "min(100%,520px)", maxHeight: "calc(100dvh - 32px)", overflowY: "auto" }}>
           <h2 id="new-conversation-title" style={sectionHeading}>Contact {newTutor.display_name}</h2>
-          <p style={mutedText}>Your profile details are shared only with the tutor you contact, so they can respond to your request.</p>
+          <p style={mutedText}>Choose a support area and write your first message. We’ll send it to {newTutor.display_name} and open your private conversation.</p>
+          <label style={labelStyle}>Subject
+            <select required value={conversationArea} onChange={(event) => setConversationArea(event.target.value)} style={fieldStyle}>
+              <option value="" disabled>Choose a subject</option>
+              {newTutor.support_areas.map((area) => <option key={area} value={area}>{area}</option>)}
+            </select>
+          </label>
+          {modalError && <p role="alert" style={{ margin: 0, padding: 12, color: "#8A2925", border: "1px solid rgba(196,90,85,.25)", borderRadius: 10, background: "#FFF5F4", fontSize: 13, overflowWrap: "anywhere" }}>{modalError}</p>}
           <form onSubmit={startConversation} style={{ display: "grid", gap: 12 }}>
             <label style={labelStyle}>Your first message<textarea required maxLength={4000} rows={4} value={firstMessage} onChange={(e) => setFirstMessage(e.target.value)} style={{ ...fieldStyle, resize: "vertical" }} /></label>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button type="button" onClick={() => setNewTutor(null)} style={secondaryButton}>Cancel</button>
-              <button disabled={busy} style={primaryButton}>{busy ? "Sending…" : "Start private conversation"}</button>
+              <button type="submit" disabled={busy} style={{ ...primaryButton, opacity: busy ? 0.75 : 1 }}>{busy ? "Sending…" : "Start private conversation"}</button>
             </div>
           </form>
         </section>
