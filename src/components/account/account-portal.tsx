@@ -107,7 +107,6 @@ export default function AccountPortal() {
   const [modalError, setModalError] = useState("");
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [signupRole, setSignupRole] = useState<AccountRole>("student");
-  const [guardianAttested, setGuardianAttested] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -297,7 +296,6 @@ export default function AccountPortal() {
     try {
       if (authMode === "signup") {
         if (password.length < 10) throw new Error("Use a password with at least 10 characters.");
-        if (signupRole === "student" && !guardianAttested) throw new Error("A parent, guardian, or responsible adult must create and manage a student account.");
         const { data, error: signUpError } = await client.auth.signUp({
           email: email.trim(),
           password,
@@ -531,17 +529,13 @@ export default function AccountPortal() {
             {authMode === "signup" && <>
               <label style={labelStyle}>Account type
                 <select value={signupRole} onChange={(event) => setSignupRole(event.target.value as AccountRole)} style={fieldStyle}>
-                  <option value="student">Student / parent or guardian</option>
+                  <option value="student">Student</option>
                   <option value="tutor">Volunteer tutor</option>
                 </select>
               </label>
               <label style={labelStyle}>Your full name
                 <input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} style={fieldStyle} autoComplete="name" />
               </label>
-              {signupRole === "student" && <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: "#40364A", fontSize: 13, lineHeight: 1.5 }}>
-                <input type="checkbox" checked={guardianAttested} onChange={(event) => setGuardianAttested(event.target.checked)} style={{ marginTop: 3 }} />
-                I am a parent, guardian, or responsible adult who will create and manage this student account.
-              </label>}
             </>}
             <label style={labelStyle}>Email address
               <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} style={fieldStyle} autoComplete="email" />
@@ -553,7 +547,7 @@ export default function AccountPortal() {
             <button disabled={busy} className="account-auth-submit" style={primaryButton}>{busy ? "Please wait…" : authMode === "signup" ? "Create my account" : "Sign in"}<span aria-hidden="true">→</span></button>
           </form>
           <p className="account-auth-switch">{authMode === "signin" ? "Don’t have an account?" : "Already have an account?"}<button type="button" onClick={() => { setError(""); setNotice(""); setAuthMode(authMode === "signin" ? "signup" : "signin"); }}>{authMode === "signin" ? "Create an account" : "Sign in"}</button></p>
-          {authMode === "signup" && <p className="account-auth-privacy">Students under 18 must use this space with a parent or guardian. Keep sensitive medical and financial details out of profile notes and messages.</p>}
+          {authMode === "signup" && <p className="account-auth-privacy">Keep sensitive medical and financial details out of profile notes and messages.</p>}
         </section>
       ) : !profile ? (
         <section className="account-panel" style={panelStyle}>Loading your secure profile…</section>
