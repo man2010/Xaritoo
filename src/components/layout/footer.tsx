@@ -66,6 +66,7 @@ export default function Footer() {
               { label: 'About', href: '/about' },
               { label: 'Our Programs', href: '/programs' },
               { label: 'Our Framework', href: '/framework' },
+              { label: 'Xaritoo Shop', href: '/shop' },
               { label: 'Our Impact', href: '/impact' },
               { label: 'News', href: '/news-gallery' },
               { label: 'Get Involved', href: '/get-involved' },

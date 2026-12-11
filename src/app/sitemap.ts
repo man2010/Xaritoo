@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       { slug: "framework", priority: 0.8, image: "xaritoo-logo.jpeg" },
       { slug: "impact", priority: 0.9, image: "xaritoo-logo.jpeg" },
       { slug: "get-involved", priority: 0.9, image: "xaritoo-logo.jpeg" },
+      { slug: "shop", priority: 0.8, image: "xaritoo-logo.jpeg" },
       { slug: "contact", priority: 0.7, image: "xaritoo-logo.jpeg" },
     ].map(({ slug, priority, image }) => ({
       url: `${siteUrl}/${slug}`,

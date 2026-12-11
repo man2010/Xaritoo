@@ -33,6 +33,7 @@ export default function Nav() {
     { label: 'Programs', href: '/programs' },
     { label: 'Impact', href: '/impact' },
     { label: 'Framework', href: '/framework' },
+    { label: 'Shop', href: '/shop' },
     { label: 'Get Involved', href: '/get-involved' },
     { label: 'News', href: '/news-gallery' },
   ]
@@ -97,7 +98,7 @@ export default function Nav() {
                 }
               }}
               style={{
-                color: l.href === '/news-gallery' && pathname === '/news-gallery' ? C.goldLight : 'rgba(255,255,255,0.82)',
+                color: pathname === l.href ? C.goldLight : 'rgba(255,255,255,0.82)',
                 textDecoration: 'none',
                 fontSize: 14,
                 fontWeight: 500,
@@ -106,8 +107,8 @@ export default function Nav() {
                 transition: 'color 0.2s',
               }}
               onMouseEnter={(e) => (e.currentTarget.style.color = C.goldLight)}
-              onMouseLeave={(e) => (e.currentTarget.style.color = l.href === '/news-gallery' && pathname === '/news-gallery' ? C.goldLight : 'rgba(255,255,255,0.82)')}
-              aria-current={l.href === '/news-gallery' && pathname === '/news-gallery' ? 'page' : undefined}
+              onMouseLeave={(e) => (e.currentTarget.style.color = pathname === l.href ? C.goldLight : 'rgba(255,255,255,0.82)')}
+              aria-current={pathname === l.href ? 'page' : undefined}
             >
               {l.label}
             </a>
@@ -222,7 +223,7 @@ export default function Nav() {
               }}
               style={{
                 display: 'block',
-                color: l.href === '/news-gallery' && pathname === '/news-gallery' ? C.goldLight : 'rgba(255,255,255,0.88)',
+                color: pathname === l.href ? C.goldLight : 'rgba(255,255,255,0.88)',
                 textDecoration: 'none',
                 fontSize: 16,
                 fontWeight: 500,
